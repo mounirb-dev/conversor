@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { BorderBeam } from "@/components/ui/border-beam";
+import { Marquee } from "@/components/ui/marquee";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -124,14 +126,15 @@ function ServiceTile({ id, selected, locked, disabled, onSelect }) {
   );
 }
 
-function StepCard({ step, title, hint, children, delay = 0 }) {
+function StepCard({ step, title, hint, children, delay = 0, beam = false }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, type: "spring", stiffness: 150, damping: 20 }}
     >
-      <Card>
+      <Card className="relative">
+        {beam && <BorderBeam size={140} duration={5} colorFrom="#000000" colorTo="#9ca3af" />}
         <CardHeader>
           <div className="flex items-center gap-3">
             <span className="grid size-7 place-items-center rounded-full bg-foreground text-xs font-semibold text-background">
@@ -517,6 +520,15 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
           </p>
         </motion.header>
 
+        <Marquee pauseOnHover className="[--duration:35s] [--gap:1.25rem] p-0">
+          {list.map((id) => (
+            <span key={id} className="flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+              <ServiceIcon id={id} className="size-4" />
+              {SERVICES[id].label}
+            </span>
+          ))}
+        </Marquee>
+
         <StepCard step={1} title="Origen" hint="De dónde salen las canciones" delay={0.04}>
           <ConnectPanel
             role="source"
@@ -545,7 +557,7 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
           />
         </StepCard>
 
-        <StepCard step={3} title="Playlist" hint="Elige qué transferir" delay={0.16}>
+        <StepCard step={3} title="Playlist" hint="Elige qué transferir" delay={0.16} beam={running}>
           {source && dest && <FlowVisual source={source} dest={dest} running={running} />}
 
           {!sourceOk ? (
