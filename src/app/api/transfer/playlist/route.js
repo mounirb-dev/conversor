@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
-import { createPlaylist } from "@/lib/musicapi";
+import { createClient } from "@/lib/musicapi";
 import { getConnection } from "@/lib/session";
-import { fail, unauthorized } from "@/lib/http";
+import { assertSameOrigin, rateLimit } from "@/lib/guard";
+import { badRequest, fail, unauthorized } from "@/lib/http";
+
 export async function POST(req) {
-    const conn = await getConnection("dest");
-    if (!conn)
-        return unauthorized();
-    const { name } = (await req.json().catch(() => ({})));
-    const clean = name?.trim().slice(0, 150);
-    if (!clean)
-        return NextResponse.json({ error: "Nombre requerido" }, { status: 400 });
-    try {
-        const p = await createPlaylist(conn.uuid, clean, "Transferida con Conversor");
-        return NextResponse.json({ id: p.id });
-    }
-    catch (e) {
-        return fail(e);
-    }
+  const blocked = assertSameOrigin(req) ?? rateLimit(req);
+  if (blocked) return blocked;
+  const conn = await getConnection("dest");
+  if (!conn) return unauthorized();
+  const { name } = await req.json().catch(() => ({}));
+  const clean = typeof name === "string" ? name.trim().slice(0, 150) : "";
+  if (!clean) return badRequest();
+  try {
+    const api = createClient();
+    const p = await api.createPlaylist(conn.uuid, clean, "Transferida con Conversor");
+    return NextResponse.json({ id: p.id, calls: api.calls });
+  } catch (e) {
+    return fail(e);
+  }
 }

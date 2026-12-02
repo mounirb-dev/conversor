@@ -1,25 +1,25 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { confirmSignIn } from "@/lib/musicapi";
-import { setConnection } from "@/lib/session";
-import { isRole, isService } from "@/lib/services";
+import { createClient } from "@/lib/musicapi";
+import { setConnection, takePending } from "@/lib/session";
+
+// Paso 2 del OAuth: vuelve el usuario. Se valida contra MusicAPI y se guarda la conexión cifrada.
 export async function GET(req) {
-    const { searchParams, origin } = new URL(req.url);
-    const home = (qs = "") => NextResponse.redirect(`${origin}/${qs}`);
-    const jar = await cookies();
-    const [role, service] = (jar.get("mu_pending")?.value ?? "").split(":");
-    jar.delete("mu_pending");
-    const data64 = searchParams.get("data64");
-    if (!data64 || !isRole(role) || !isService(service))
-        return home("?error=callback");
-    try {
-        const result = await confirmSignIn(data64);
-        if (!result || result.type !== service)
-            return home("?error=signin");
-        await setConnection(role, { service, uuid: result.uuid });
-        return home();
-    }
-    catch {
-        return home("?error=signin");
-    }
+  const { searchParams, origin } = new URL(req.url);
+  const done = (status, role = "") =>
+    NextResponse.redirect(`${origin}/connected?status=${encodeURIComponent(status)}&role=${role}`);
+
+  const pending = await takePending();
+  const data64 = searchParams.get("data64");
+  if (!pending || !data64 || data64.length > 4000) return done("expired");
+
+  try {
+    const result = await createClient().confirmSignIn(data64, pending.uniqueId);
+    if (!result.ok) return done(result.reason, pending.role);
+    if (result.type !== pending.service) return done("mismatch", pending.role);
+    await setConnection(pending.role, { service: pending.service, uuid: result.uuid });
+    return done("ok", pending.role);
+  } catch (e) {
+    console.error(e);
+    return done("signin", pending.role);
+  }
 }
