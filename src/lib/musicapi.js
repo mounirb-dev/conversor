@@ -23,6 +23,22 @@ function authHeader() {
   return `Basic ${btoa(`${env("MUSICAPI_CLIENT_ID")}:${env("MUSICAPI_CLIENT_SECRET")}`)}`;
 }
 
+let enabledCache = { at: 0, ids: [] };
+
+/**
+ * Servicios que MusicAPI acepta para esta cuenta: los que activaste en Integrations (endpoint público, sin credenciales)
+ * cruzados con el catálogo de servicios vivos. Resso y Napster ya no existen y no aparecen aquí.
+ */
+export async function enabledServices(known) {
+  if (Date.now() - enabledCache.at < 5 * 60_000 && enabledCache.ids.length) return enabledCache.ids;
+  const res = await fetch(`${BASE}/app/users/${encodeURIComponent(slug())}`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new MusicApiError(res.status, "No se pudo leer la cuenta de MusicAPI");
+  const data = await res.json();
+  const ids = [...new Set((data.integrations ?? []).map((i) => i.type))].filter((t) => known.includes(t));
+  enabledCache = { at: Date.now(), ids };
+  return ids;
+}
+
 /** Cliente por petición: cuenta cuántas llamadas hace (cada una consume el límite de 300/min). */
 export function createClient() {
   const client = { calls: 0 };

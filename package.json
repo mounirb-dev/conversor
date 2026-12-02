@@ -7,13 +7,16 @@
     "build": "next build",
     "lint": "eslint .",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "setup": "bun scripts/setup-env.mjs",
+    "secrets": "bun scripts/push-secrets.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@opennextjs/cloudflare": "^1.20.19",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "lucide-react": "^1.86.0",
     "motion": "^14.14.0",
     "next": "16.5.0",

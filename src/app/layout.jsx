@@ -13,7 +13,7 @@ export const metadata = {
     description: "Pasa tus playlists entre Amazon Music, Spotify y YouTube.",
 };
 export default function RootLayout({ children }) {
-    return (<html lang="es" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    return (<html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>);
 }

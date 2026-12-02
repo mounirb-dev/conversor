@@ -5,9 +5,10 @@ import { assertSameOrigin, rateLimit } from "@/lib/guard";
 import { SERVICES } from "@/lib/services";
 import { badRequest, fail, unauthorized } from "@/lib/http";
 
-// Un paquete = hasta 15 pistas. Peor caso: 15×2 búsquedas (ISRC + título) + 1 escritura = 31 subrequests (<50 de Workers).
+// Paso 1 del paquete: busca cada pista en el destino. No escribe nada, así que varios paquetes pueden buscarse a la vez.
+// Peor caso: 15 pistas × 2 búsquedas (ISRC + título) = 30 subrequests (< 50 de Workers).
 const MAX_TRACKS = 15;
-const CONCURRENCY = 5;
+const CONCURRENCY = 6; // límite de conexiones simultáneas de un Worker
 
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
@@ -39,23 +40,15 @@ export async function POST(req) {
   if (blocked) return blocked;
   const conn = await getConnection("dest");
   if (!conn) return unauthorized();
-
-  const body = await req.json().catch(() => null);
-  const tracks = sanitize(body?.tracks);
-  const playlistId = str(body?.playlistId, 200);
-  if (!tracks || !playlistId) return badRequest();
+  const tracks = sanitize((await req.json().catch(() => null))?.tracks);
+  if (!tracks) return badRequest();
 
   try {
     const api = createClient();
     const supportsIsrc = SERVICES[conn.service].isrc;
+    // `ids` conserva la posición de cada pista (null = sin coincidencia): el orden lo decide el cliente.
     const ids = await pool(tracks, CONCURRENCY, (t) => api.findTrack(conn.uuid, supportsIsrc, t));
-    const found = [...new Set(ids.filter(Boolean))];
-    // La escritura va al final: si algo falla antes (p. ej. 429), reintentar el paquete no duplica nada.
-    if (found.length) await api.addItems(conn.uuid, playlistId, found);
-    const missing = tracks
-      .filter((_, i) => !ids[i])
-      .map((t) => (t.artists[0] ? `${t.artists[0]} — ${t.name}` : t.name));
-    return NextResponse.json({ added: found.length, missing, calls: api.calls });
+    return NextResponse.json({ ids, calls: api.calls });
   } catch (e) {
     return fail(e);
   }

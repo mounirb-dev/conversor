@@ -10,18 +10,20 @@ Next.js (JSX) + Tailwind + shadcn/ui, desplegado en Cloudflare Workers con OpenN
    `http://localhost:3000/callback` (y tu dominio de producción + `/callback`).
 3. En **Integrations** activa Amazon Music, Spotify y YouTube.
    Nota: leer/escribir la biblioteca de Amazon Music exige un acuerdo con Amazon (ver docs de MusicAPI).
-4. `cp .env.example .env.local` y rellena `MUSICAPI_CLIENT_ID`, `MUSICAPI_CLIENT_SECRET`, `MUSICAPI_SLUG` y `SESSION_SECRET` (`openssl rand -hex 32`).
+4. `bun run setup`: genera `SESSION_SECRET`, pide las claves de MusicAPI, escribe `.env.local` y `.dev.vars`, y valida el slug y las claves.
 
 ## Comandos
 
 ```bash
 bun install
+bun run setup      # crea/autorrellena .env.local y .dev.vars
 bun run dev        # desarrollo
+bun run secrets    # sube .dev.vars como secretos de Cloudflare
 bun run preview    # build OpenNext + preview local en workerd
 bun run deploy     # despliega a Cloudflare Workers
 ```
 
-Secretos en producción:
+Secretos en producción a mano (alternativa a `bun run secrets`):
 
 ```bash
 bunx wrangler secret put MUSICAPI_CLIENT_ID
@@ -51,3 +53,18 @@ límite por IP, CSP/HSTS/X-Frame-Options, errores traducidos a códigos (no se r
 - Máximo **5 cuentas conectadas** en total (origen y destino cuentan; reconectar la misma cuenta no gasta cupo; borrar un usuario tampoco libera el cupo).
 - Amazon Music, Boomplay y Audiomack exigen un acuerdo de partner con el servicio para acceder a la biblioteca.
 - Los iconos de Amazon Music, Qobuz, Audius y Boomplay no están en el set abierto usado y se muestran con un glifo genérico del color de la marca.
+
+## Orden de las canciones
+
+Las pistas se **buscan** en paralelo (dos paquetes a la vez) pero se **escriben** una a una, cada paquete solo cuando terminó el anterior,
+y sin quitar duplicados. Al final se lee la playlist nueva y se compara posición por posición con lo esperado.
+Las canciones sin coincidencia se listan con su posición original (#n).
+
+## Servicios
+
+La lista sale de `GET /app/users/{slug}`: solo aparecen los servicios activos en tu cuenta de MusicAPI (Resso y Napster ya no existen).
+
+## Bun
+
+Bun gestiona dependencias y ejecuta los scripts. `next dev` y `next build` corren con Node: con Bun 1.3.10 en Windows
+(`bun --bun next ...`) el proceso se cierra por falta de memoria. En producción el código corre en workerd (Cloudflare), no en Bun.
