@@ -64,7 +64,23 @@ Las canciones sin coincidencia se listan con su posición original (#n).
 
 La lista sale de `GET /app/users/{slug}`: solo aparecen los servicios activos en tu cuenta de MusicAPI (Resso y Napster ya no existen).
 
+## Despliegue en Cloudflare Workers
+
+```bash
+bun run setup      # claves + SESSION_SECRET
+bun run deploy     # compila (webpack + OpenNext) y despliega con wrangler
+bun run secrets    # sube .dev.vars como secretos del Worker (una vez, o al cambiar claves)
+```
+
+Después añade `https://<tu-worker>.workers.dev/callback` como Accepted Return URL en MusicAPI (Settings → API & webhooks → Browser logins).
+
+**Por qué webpack.** Con el build de Turbopack el bundle de OpenNext falla en runtime ("module factory is not available"); con `next build --webpack` todas las rutas responden.
+Por eso Tailwind va con `@tailwindcss/postcss` y `next dev` sigue usando Turbopack sin problema.
+
+**Parches a Next 16.5.0.** `scripts/patch-next.mjs` (se ejecuta en `postinstall` y antes de cada build, es idempotente) corrige dos fallos al ejecutar en Workers:
+un `require()` dinámico de `functions-config-manifest.json` y un chunk loader que no devolvía promesa. Si actualizas Next y el parche avisa de que no encuentra el patrón, revisa si ya está corregido.
+
 ## Bun
 
-Bun gestiona dependencias y ejecuta los scripts. `next dev` y `next build` corren con Node: con Bun 1.3.10 en Windows
-(`bun --bun next ...`) el proceso se cierra por falta de memoria. En producción el código corre en workerd (Cloudflare), no en Bun.
+Bun gestiona dependencias y ejecuta los scripts. `next dev`/`next build` corren con Node: con Bun 1.3.10 en Windows (`bun --bun next ...`) el proceso se cierra por falta de memoria.
+En producción el código corre en workerd (Cloudflare), no en Bun.
