@@ -5,7 +5,7 @@
 // Variables ya definidas en el entorno (MUSICAPI_CLIENT_ID, etc.) también se aceptan.
 // Las claves de MusicAPI las pones tú: salen de https://app.musicapi.com/admin (API & webhooks).
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const KEYS = ["MUSICAPI_CLIENT_ID", "MUSICAPI_CLIENT_SECRET", "MUSICAPI_SLUG", "SESSION_SECRET"];
@@ -29,6 +29,15 @@ function readEnvFile(path) {
       .filter((l) => l && !l.startsWith("#") && l.includes("="))
       .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]),
   );
+}
+
+// --from-file=ruta.json ({ "id": "...", "secret": "..." }): se lee y se borra, para no pasar secretos por argumentos.
+if (typeof args["from-file"] === "string" && existsSync(args["from-file"])) {
+  const creds = JSON.parse(readFileSync(args["from-file"], "utf8"));
+  args.id ??= creds.id;
+  args.secret ??= creds.secret;
+  unlinkSync(args["from-file"]);
+  console.log("• Credenciales leídas del archivo temporal (borrado).");
 }
 
 const current = readEnvFile(".env.local");
