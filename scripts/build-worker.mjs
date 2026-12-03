@@ -13,6 +13,7 @@ function run(cmd, args, env = {}) {
 }
 
 run("node", ["scripts/patch-next.mjs"]);
+run("node", ["scripts/copy-ocr.mjs"]);
 run("bunx", ["next", "build", "--webpack"], { NEXT_PRIVATE_STANDALONE: "true" });
 run("bunx", ["opennextjs-cloudflare", "build", "--skipNextBuild"]);
 if (process.argv.includes("--deploy")) run("bunx", ["opennextjs-cloudflare", "deploy"]);

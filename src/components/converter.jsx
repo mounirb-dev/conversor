@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Check,
   CircleAlert,
+  Download,
   ListOrdered,
   Loader2,
   LogOut,
@@ -28,7 +29,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ImportPanel } from "@/components/import-panel";
 import { ServiceIcon } from "@/components/service-icon";
+import { tracksToCsv } from "@/lib/import-tracks";
 import { Pacer, sleep } from "@/lib/pacer";
 import { SERVICES } from "@/lib/services";
 import { cn } from "@/lib/utils";
@@ -227,6 +230,8 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
   const [filter, setFilter] = useState("");
   const [playlistId, setPlaylistId] = useState(null);
   const [name, setName] = useState("");
+  const [mode, setMode] = useState(initialSource ? "service" : "link"); // service | link (enlace, CSV, capturas)
+  const [imported, setImported] = useState(null); // { tracks }
 
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState("");
@@ -341,9 +346,53 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
     }
   }
 
-  async function transfer() {
-    const chosen = playlists.find((p) => p.id === playlistId);
+  /** Lee la playlist elegida del origen, completa y en orden. */
+  async function readSource(pacer, signal, chosen) {
+    const out = [];
+    let next = "";
+    do {
+      const page = await guarded(
+        pacer,
+        signal,
+        `/api/playlists/${encodeURIComponent(chosen.id)}/tracks${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+        undefined,
+        2,
+      );
+      out.push(...page.tracks);
+      next = page.nextParam ?? "";
+    } while (next);
+    return out;
+  }
+
+  async function exportCsv() {
     if (!chosen) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setMessage(null);
+    setPhase("Leyendo la playlist para exportar");
+    setProgress({ done: 0, total: chosen.totalItems ?? 0, pkg: 0, pkgs: 0 });
+    try {
+      const list = await readSource(new Pacer(240), controller.signal, chosen);
+      if (!list.length) throw new ApiError("not_found", 404);
+      const url = URL.createObjectURL(new Blob([tracksToCsv(list)], { type: "text/csv;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(chosen.name || "playlist").replace(/[^\p{L}\p{N} _.-]+/gu, "_").slice(0, 80)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      if (e.name !== "AbortError") setMessage(e.message);
+    } finally {
+      setRunning(false);
+      setPhase("");
+    }
+  }
+
+  async function transfer() {
+    const fromFile = mode !== "service";
+    const chosen = fromFile ? { name: name || "Playlist importada", totalItems: imported?.tracks.length } : playlists.find((p) => p.id === playlistId);
+    if (!chosen || (fromFile && !imported)) return;
     const controller = new AbortController();
     abortRef.current = controller;
     const { signal } = controller;
@@ -355,21 +404,13 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
     const missing = [];
     const tracks = [];
     try {
-      // 1) Leer la playlist original completa y en orden.
-      setPhase("Leyendo la playlist original");
-      setProgress({ done: 0, total: chosen.totalItems ?? 0, pkg: 0, pkgs: 0 });
-      let next = "";
-      do {
-        const page = await guarded(
-          pacer,
-          signal,
-          `/api/playlists/${encodeURIComponent(chosen.id)}/tracks${next ? `?next=${encodeURIComponent(next)}` : ""}`,
-          undefined,
-          2,
-        );
-        tracks.push(...page.tracks);
-        next = page.nextParam ?? "";
-      } while (next);
+      // 1) Leer la playlist original completa y en orden (o tomar la lista importada).
+      if (fromFile) tracks.push(...imported.tracks);
+      else {
+        setPhase("Leyendo la playlist original");
+        setProgress({ done: 0, total: chosen.totalItems ?? 0, pkg: 0, pkgs: 0 });
+        tracks.push(...(await readSource(pacer, signal, chosen)));
+      }
       if (tracks.length === 0) throw new ApiError("not_found", 404);
 
       // 2) Crear la playlist destino.
@@ -486,7 +527,10 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
   }, [playlists, filter]);
   const percent = progress.total ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
   const cap = dest ? SERVICES[dest].cap : undefined;
-  const overCap = chosen && cap && (chosen.totalItems ?? 0) > cap;
+  const fromFile = mode !== "service";
+  const total = fromFile ? (imported?.tracks.length ?? 0) : (chosen?.totalItems ?? 0);
+  const overCap = (fromFile ? imported : chosen) && cap && total > cap;
+  const ready = fromFile ? Boolean(imported) : Boolean(playlistId);
 
   if (services === null) {
     return (
@@ -558,9 +602,59 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
         </StepCard>
 
         <StepCard step={3} title="Playlist" hint="Elige qué transferir" delay={0.16} beam={running}>
-          {source && dest && <FlowVisual source={source} dest={dest} running={running} />}
+          {mode === "service" && source && dest && <FlowVisual source={source} dest={dest} running={running} />}
 
-          {!sourceOk ? (
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm" role="tablist">
+            {[
+              ["service", "De mi cuenta"],
+              ["link", "Enlace, CSV o fotos"],
+            ].map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={mode === k}
+                disabled={running}
+                onClick={() => {
+                  setMode(k);
+                  setResult(null);
+                }}
+                className={cn(
+                  "rounded-md px-3 py-1.5 font-medium transition-colors",
+                  mode === k ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode !== "service" ? (
+            imported ? (
+              <div className="flex items-center gap-3 rounded-xl border p-3 text-sm">
+                <Check className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{imported.tracks.length} canciones listas</span>
+                  <span className="block text-xs text-muted-foreground">En el orden de la lista importada.</span>
+                </span>
+                <Button variant="ghost" size="sm" disabled={running} onClick={() => setImported(null)}>
+                  Cambiar
+                </Button>
+              </div>
+            ) : (
+              <ImportPanel
+                api={api}
+                disabled={running}
+                onError={setMessage}
+                onReady={(tracks, n) => {
+                  setImported({ tracks });
+                  setName((cur) => cur || n || "Playlist importada");
+                  setResult(null);
+                  setMessage(null);
+                }}
+              />
+            )
+          ) : !sourceOk ? (
             <p className="text-sm text-muted-foreground">Conecta el origen para ver tus playlists.</p>
           ) : loadingLists ? (
             <div className="space-y-2">
@@ -634,7 +728,7 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
           )}
 
           <AnimatePresence>
-            {chosen && (
+            {(fromFile ? imported : chosen) && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
@@ -664,12 +758,17 @@ export function Converter({ services, initialSource, initialDest, authStatus }) 
             <Button
               size="lg"
               className="h-11 flex-1 gap-2"
-              disabled={!sourceOk || !destOk || !playlistId || running}
+              disabled={(!fromFile && !sourceOk) || !destOk || !ready || running}
               onClick={transfer}
             >
               {running ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
               {running ? "Transfiriendo…" : dest ? `Transferir a ${SERVICES[dest].label}` : "Transferir"}
             </Button>
+            {!fromFile && sourceOk && chosen && !running && (
+              <Button variant="outline" size="lg" className="h-11 gap-2" onClick={exportCsv}>
+                <Download className="size-4" /> CSV
+              </Button>
+            )}
             {running && (
               <Button variant="outline" size="lg" className="h-11" onClick={() => abortRef.current?.abort()}>
                 <X className="size-4" /> Cancelar

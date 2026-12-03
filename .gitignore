@@ -49,3 +49,4 @@ next-env.d.ts
 # windows
 desktop.ini
 .claude/
+/public/ocr

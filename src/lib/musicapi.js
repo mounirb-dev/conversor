@@ -113,6 +113,27 @@ export function createClient() {
     };
   };
 
+  /** Resuelve un enlace de cualquier servicio (sin usuario conectado). */
+  client.inspectUrl = (url) => call("/public/inspect/url", { method: "POST", body: JSON.stringify({ url }) });
+
+  /** Pistas de una playlist pública por servicio + id (hasta 50 por página). */
+  client.publicPlaylistItems = async (serviceId, playlistId, next) => {
+    const res = await call("/public/inspect/playlistItems", {
+      method: "POST",
+      body: JSON.stringify({ serviceId, playlistId, ...(next ? { nextParam: next } : {}) }),
+    });
+    if (res.status !== "success" || !res.data) throw new MusicApiError(404, "not found");
+    return {
+      tracks: res.data.results.map((t) => ({
+        name: t.name,
+        isrc: t.isrc,
+        artists: (t.artists ?? []).map((a) => a?.name).filter(Boolean),
+      })),
+      nextParam: res.data.nextParam ?? null,
+      totalItems: res.data.totalItems,
+    };
+  };
+
   client.createPlaylist = (uuid, name, description) =>
     call(`/api/${uuid}/playlists`, {
       method: "POST",

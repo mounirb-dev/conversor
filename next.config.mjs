@@ -1,10 +1,11 @@
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'", // Next inyecta scripts de hidratación en línea
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:", // Next inyecta scripts de hidratación en línea
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
+  "img-src 'self' data: blob: https:",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' blob: data:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

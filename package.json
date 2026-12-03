@@ -10,12 +10,14 @@
     "deploy": "node scripts/build-worker.mjs --deploy",
     "setup": "bun scripts/setup-env.mjs",
     "secrets": "bun scripts/push-secrets.mjs",
-    "postinstall": "node scripts/patch-next.mjs",
+    "postinstall": "node scripts/patch-next.mjs && node scripts/copy-ocr.mjs",
     "build:worker": "node scripts/build-worker.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@opennextjs/cloudflare": "^1.20.19",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
@@ -27,6 +29,7 @@
     "server-only": "^0.0.1",
     "shadcn": "^4.23.1",
     "tailwind-merge": "^3.7.3",
+    "tesseract.js": "^7.0.0",
     "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
